@@ -1,3 +1,3 @@
-from jobhunt.enrich.commenter import EnrichResult, OpenAICommenter, enrich_uncommented
+from jobhunt.enrich.commenter import EnrichResult, OpenAICommenter, RuntimeDependencyError, enrich_uncommented
 
-__all__ = ["EnrichResult", "OpenAICommenter", "enrich_uncommented"]
+__all__ = ["EnrichResult", "OpenAICommenter", "RuntimeDependencyError", "enrich_uncommented"]

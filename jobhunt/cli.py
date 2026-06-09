@@ -7,7 +7,8 @@ from rich.console import Console
 
 from jobhunt import __version__
 from jobhunt.config import load_profile, load_settings
-from jobhunt.enrich.commenter import MissingLLMConfig, OpenAICommenter, enrich_uncommented
+from jobhunt.diagnostics import dependency_report
+from jobhunt.enrich.commenter import MissingLLMConfig, OpenAICommenter, RuntimeDependencyError, enrich_uncommented
 from jobhunt.pipeline.crawl import crawl_jobs
 from jobhunt.pipeline.run import run_steps
 from jobhunt.scrapers.boss import BossScraper
@@ -69,7 +70,7 @@ def enrich(database_path: Path | None, limit: int | None) -> None:
     store = JobStore(database_path or settings.database_path)
     try:
         commenter = OpenAICommenter(settings=settings, profile_text=load_profile(settings))
-    except MissingLLMConfig as exc:
+    except (MissingLLMConfig, RuntimeDependencyError) as exc:
         console.print(f"enrich skipped: {exc}")
         return
     result = enrich_uncommented(store=store, commenter=commenter, limit=limit)
@@ -112,6 +113,13 @@ def export_starred_command(database_path: Path | None, output: Path) -> None:
 
 
 @main.command()
+def doctor() -> None:
+    """Report runtime dependency availability for live smoke checks."""
+    for name, available in dependency_report().items():
+        console.print(f"{name}: {'ok' if available else 'missing'}")
+
+
+@main.command()
 @click.option("--site", "sites", multiple=True, type=click.Choice(tuple(SITE_FACTORIES)))
 @click.option("--keyword", "keywords", multiple=True, help="Search keyword; defaults to config values.")
 @click.option("--city", "cities", multiple=True, help="Search city; defaults to config values.")
@@ -145,7 +153,7 @@ def run(
     def enrich_step() -> str:
         try:
             commenter = OpenAICommenter(settings=settings, profile_text=load_profile(settings))
-        except MissingLLMConfig as exc:
+        except (MissingLLMConfig, RuntimeDependencyError) as exc:
             return f"enrich skipped: {exc}"
         result = enrich_uncommented(store=store, commenter=commenter)
         return f"enrich completed processed={result.processed} commented={result.commented} skipped={result.skipped}"

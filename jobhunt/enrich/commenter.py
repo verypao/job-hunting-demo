@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -25,6 +26,10 @@ class EnrichResult:
 
 
 class MissingLLMConfig(RuntimeError):
+    pass
+
+
+class RuntimeDependencyError(RuntimeError):
     pass
 
 
@@ -65,6 +70,8 @@ class OpenAICommenter:
     def _build_client(settings: Settings) -> object:
         if not settings.llm_api_key:
             raise MissingLLMConfig("JOBHUNT_LLM_API_KEY is not configured")
+        if importlib.util.find_spec("openai") is None:
+            raise RuntimeDependencyError("openai package is not installed; install project dependencies before real LLM smoke")
         from openai import OpenAI
 
         return OpenAI(api_key=settings.llm_api_key, base_url=settings.llm_base_url)
