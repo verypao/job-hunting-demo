@@ -9,6 +9,7 @@ from jobhunt import __version__
 from jobhunt.config import load_profile, load_settings
 from jobhunt.enrich.commenter import MissingLLMConfig, OpenAICommenter, enrich_uncommented
 from jobhunt.pipeline.crawl import crawl_jobs
+from jobhunt.pipeline.run import run_steps
 from jobhunt.scrapers.boss import BossScraper
 from jobhunt.scrapers.liepin import LiepinScraper
 from jobhunt.scrapers.nowcoder import NowcoderScraper
@@ -111,6 +112,61 @@ def export_starred_command(database_path: Path | None, output: Path) -> None:
 
 
 @main.command()
-def run() -> None:
+@click.option("--site", "sites", multiple=True, type=click.Choice(tuple(SITE_FACTORIES)))
+@click.option("--keyword", "keywords", multiple=True, help="Search keyword; defaults to config values.")
+@click.option("--city", "cities", multiple=True, help="Search city; defaults to config values.")
+@click.option("--pages", type=click.IntRange(1, 10), default=None, help="Pages per site.")
+@click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
+@click.option("--skip-sync", is_flag=True, help="Run crawl and enrich without Feishu sync.")
+def run(
+    sites: tuple[str, ...],
+    keywords: tuple[str, ...],
+    cities: tuple[str, ...],
+    pages: int | None,
+    database_path: Path | None,
+    skip_sync: bool,
+) -> None:
     """Run crawl, enrich, and optional sync in sequence."""
-    console.print("run command is not implemented yet.")
+    settings = load_settings()
+    store = JobStore(database_path or settings.database_path)
+    selected_sites = sites or tuple(SITE_FACTORIES)
+
+    def crawl_step() -> str:
+        result = crawl_jobs(
+            scrapers={site: SITE_FACTORIES[site]() for site in selected_sites},
+            store=store,
+            keywords=keywords or tuple(settings.search_keywords),
+            cities=cities or tuple(settings.cities),
+            pages=pages or settings.pages_per_site,
+            console=console,
+        )
+        return f"crawl completed fetched={result.fetched} stored={result.stored} errors={len(result.errors or {})}"
+
+    def enrich_step() -> str:
+        try:
+            commenter = OpenAICommenter(settings=settings, profile_text=load_profile(settings))
+        except MissingLLMConfig as exc:
+            return f"enrich skipped: {exc}"
+        result = enrich_uncommented(store=store, commenter=commenter)
+        return f"enrich completed processed={result.processed} commented={result.commented} skipped={result.skipped}"
+
+    def sync_step() -> str:
+        if skip_sync:
+            return "sync skipped by --skip-sync"
+        syncer = FeishuSync(settings)
+        push = syncer.push(store)
+        pull = syncer.pull(store)
+        if push.skipped or pull.skipped:
+            return "sync push skipped: missing Feishu credentials; sync pull skipped: missing Feishu credentials"
+        return (
+            f"sync completed pushed={push.pushed} unchanged={push.unchanged} pulled={pull.pulled} "
+            f"errors={len(push.errors or {}) + len(pull.errors or {})}"
+        )
+
+    results = run_steps([("crawl", crawl_step), ("enrich", enrich_step), ("sync", sync_step)], console=console)
+    for result in results:
+        console.print(result.message)
+    console.print(
+        f"run completed ok={sum(1 for result in results if result.ok)} "
+        f"failed={sum(1 for result in results if not result.ok)}"
+    )
