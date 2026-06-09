@@ -40,6 +40,7 @@ class JobStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(self.db_path)
+        self._closed = False
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA foreign_keys=ON")
@@ -128,6 +129,13 @@ class JobStore:
                 (comment, job_id),
             )
 
+    def set_starred(self, job_id: str, starred: bool) -> None:
+        with self.connection:
+            self.connection.execute(
+                "UPDATE jobs SET starred = ? WHERE id = ?",
+                (int(starred), job_id),
+            )
+
     def get_starred(self) -> list[Job]:
         rows = self.connection.execute(
             """
@@ -151,7 +159,15 @@ class JobStore:
         return [_row_to_job(row) for row in rows]
 
     def close(self) -> None:
-        self.connection.close()
+        if not self._closed:
+            self.connection.close()
+            self._closed = True
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 def _row_to_job(row: sqlite3.Row | dict[str, Any]) -> Job:

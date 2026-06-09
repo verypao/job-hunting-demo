@@ -13,6 +13,7 @@ from jobhunt.scrapers.boss import BossScraper
 from jobhunt.scrapers.liepin import LiepinScraper
 from jobhunt.scrapers.nowcoder import NowcoderScraper
 from jobhunt.storage.db import JobStore
+from jobhunt.sync.feishu import FeishuSync, export_starred
 
 
 console = Console()
@@ -77,9 +78,36 @@ def enrich(database_path: Path | None, limit: int | None) -> None:
 
 
 @main.command()
-def sync() -> None:
+@click.argument("direction", required=False, default="both", type=click.Choice(("push", "pull", "both")))
+@click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
+def sync(direction: str, database_path: Path | None) -> None:
     """Synchronize reviewed jobs with Feishu Bitable when credentials exist."""
-    console.print("sync command is not implemented yet.")
+    settings = load_settings()
+    store = JobStore(database_path or settings.database_path)
+    syncer = FeishuSync(settings)
+    results = []
+    if direction in ("push", "both"):
+        results.append(("push", syncer.push(store)))
+    if direction in ("pull", "both"):
+        results.append(("pull", syncer.pull(store)))
+    for name, result in results:
+        if result.skipped:
+            console.print(f"sync {name} skipped: missing Feishu credentials")
+        else:
+            console.print(
+                f"sync {name} completed pushed={result.pushed} unchanged={result.unchanged} "
+                f"pulled={result.pulled} errors={len(result.errors or {})}"
+            )
+
+
+@main.command("export-starred")
+@click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
+@click.option("--output", type=click.Path(path_type=Path), default=Path("starred_jobs.md"), help="Markdown output path.")
+def export_starred_command(database_path: Path | None, output: Path) -> None:
+    """Export locally starred jobs to a follow-up list."""
+    settings = load_settings()
+    export_starred(JobStore(database_path or settings.database_path), output)
+    console.print(f"exported starred jobs to {output}")
 
 
 @main.command()
