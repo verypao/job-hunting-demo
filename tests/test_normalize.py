@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 
-FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "html"
+FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "synthetic_html"
 
 
 class _JobCardParser(HTMLParser):
@@ -40,7 +40,7 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(list(signature.parameters), ["self", "keyword", "city", "pages"])
         self.assertEqual(str(signature.return_annotation), "list[RawJob]")
 
-    def test_normalize_saved_html_samples_to_job_fields(self) -> None:
+    def test_normalize_synthetic_html_samples_to_job_fields(self) -> None:
         from jobhunt.pipeline.normalize import normalize
         from jobhunt.scrapers.base import RawJob
 

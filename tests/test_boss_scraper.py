@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "html" / "boss.html").read_text("utf-8")
+FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "synthetic_html" / "boss.html").read_text("utf-8")
 
 
 class BossScraperTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class BossScraperTests(unittest.TestCase):
         self.assertEqual(len(jobs), 3)
         self.assertEqual(sleeps, [4.5, 4.5])
 
-    def test_parse_boss_html_sample_to_raw_job(self) -> None:
+    def test_parse_boss_synthetic_html_sample_to_raw_job(self) -> None:
         from jobhunt.scrapers.boss import parse_boss_html
 
         jobs = parse_boss_html(FIXTURE)

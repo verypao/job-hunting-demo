@@ -2,11 +2,11 @@ import unittest
 from pathlib import Path
 
 
-FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "html" / "liepin.html").read_text("utf-8")
+FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "synthetic_html" / "liepin.html").read_text("utf-8")
 
 
 class LiepinScraperTests(unittest.TestCase):
-    def test_parse_liepin_html_sample_to_raw_job(self) -> None:
+    def test_parse_liepin_synthetic_html_sample_to_raw_job(self) -> None:
         from jobhunt.scrapers.liepin import parse_liepin_html
 
         jobs = parse_liepin_html(FIXTURE)

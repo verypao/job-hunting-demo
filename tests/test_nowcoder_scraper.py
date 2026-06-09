@@ -2,11 +2,11 @@ import unittest
 from pathlib import Path
 
 
-FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "html" / "nowcoder.html").read_text("utf-8")
+FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "synthetic_html" / "nowcoder.html").read_text("utf-8")
 
 
 class NowcoderScraperTests(unittest.TestCase):
-    def test_parse_nowcoder_html_sample_to_raw_job(self) -> None:
+    def test_parse_nowcoder_synthetic_html_sample_to_raw_job(self) -> None:
         from jobhunt.scrapers.nowcoder import parse_nowcoder_html
 
         jobs = parse_nowcoder_html(FIXTURE)
