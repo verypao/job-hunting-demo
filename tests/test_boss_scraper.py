@@ -1,5 +1,8 @@
+import sys
+import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 FIXTURE = (Path(__file__).resolve().parent / "fixtures" / "html" / "boss.html").read_text("utf-8")
@@ -81,6 +84,48 @@ class BossScraperTests(unittest.TestCase):
         )
 
         self.assertEqual(scraper.fetch("AI", "上海", pages=1), [])
+
+    def test_browser_attach_uses_configured_debug_port_and_profile_path(self) -> None:
+        from jobhunt.scrapers.boss import BossScraper
+
+        class FakeChromiumOptions:
+            def __init__(self) -> None:
+                self.local_port: int | None = None
+                self.user_data_path: str | None = None
+
+            def set_local_port(self, port: int) -> None:
+                self.local_port = port
+
+            def set_user_data_path(self, path: str) -> None:
+                self.user_data_path = path
+
+        class FakeChromiumPage:
+            created_options: list[FakeChromiumOptions | None] = []
+
+            def __init__(self, options: FakeChromiumOptions | None = None) -> None:
+                self.created_options.append(options)
+                self.html = FIXTURE
+
+            def get(self, url: str) -> None:
+                self.url = url
+
+        fake_module = types.SimpleNamespace(ChromiumOptions=FakeChromiumOptions, ChromiumPage=FakeChromiumPage)
+
+        with patch.dict(sys.modules, {"DrissionPage": fake_module}):
+            with patch.dict(
+                "os.environ",
+                {
+                    "JOBHUNT_BOSS_BROWSER_ADDRESS": "127.0.0.1:9222",
+                    "JOBHUNT_BOSS_USER_DATA_PATH": "/tmp/boss-profile",
+                },
+            ):
+                html = BossScraper(channels=[])._browser_attach("AI", "上海", 1)
+
+        options = FakeChromiumPage.created_options[0]
+        self.assertEqual(html, FIXTURE)
+        self.assertIsNotNone(options)
+        self.assertEqual(options.local_port, 9222)
+        self.assertEqual(options.user_data_path, "/tmp/boss-profile")
 
 
 if __name__ == "__main__":

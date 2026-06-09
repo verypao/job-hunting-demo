@@ -65,11 +65,11 @@ class BossScraper(BaseScraper):
 
     def _browser_attach(self, keyword: str, city: str, page: int) -> str:
         try:
-            from DrissionPage import ChromiumPage
+            from DrissionPage import ChromiumOptions, ChromiumPage
         except ImportError as exc:
             raise RuntimeError("DrissionPage is not installed") from exc
 
-        browser_page = ChromiumPage()
+        browser_page = ChromiumPage(_chromium_options_from_env(ChromiumOptions))
         browser_page.get(_boss_search_url(keyword, city, page))
         return str(browser_page.html)
 
@@ -120,6 +120,29 @@ def _request_boss(keyword: str, city: str, page: int, cookie: str) -> str:
 def _boss_search_url(keyword: str, city: str, page: int) -> str:
     query = urlencode({"query": keyword, "city": city, "page": page})
     return f"https://www.zhipin.com/web/geek/job?{query}"
+
+
+def _chromium_options_from_env(options_factory: Callable[[], Any]) -> Any:
+    options = options_factory()
+    browser_address = os.getenv("JOBHUNT_BOSS_BROWSER_ADDRESS", "")
+    user_data_path = os.getenv("JOBHUNT_BOSS_USER_DATA_PATH", "")
+
+    port = _debug_port(browser_address)
+    if port is not None and hasattr(options, "set_local_port"):
+        options.set_local_port(port)
+    if user_data_path and hasattr(options, "set_user_data_path"):
+        options.set_user_data_path(user_data_path)
+    return options
+
+
+def _debug_port(browser_address: str) -> int | None:
+    if not browser_address:
+        return None
+    port_text = browser_address.rsplit(":", 1)[-1]
+    try:
+        return int(port_text)
+    except ValueError:
+        return None
 
 
 class _BossCardParser(HTMLParser):
