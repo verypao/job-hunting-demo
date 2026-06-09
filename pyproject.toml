@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobhunt"
+version = "0.1.0"
+description = "CLI job crawler with SQLite, AI comments, and optional Feishu Bitable sync."
+requires-python = ">=3.10"
+dependencies = [
+    "click>=8.1",
+    "rich>=13.0",
+    "DrissionPage>=4.0",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "openai>=1.0",
+    "lark-oapi>=1.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+jobhunt = "jobhunt.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["jobhunt*"]
