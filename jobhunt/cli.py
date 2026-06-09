@@ -6,7 +6,8 @@ import click
 from rich.console import Console
 
 from jobhunt import __version__
-from jobhunt.config import load_settings
+from jobhunt.config import load_profile, load_settings
+from jobhunt.enrich.commenter import MissingLLMConfig, OpenAICommenter, enrich_uncommented
 from jobhunt.pipeline.crawl import crawl_jobs
 from jobhunt.scrapers.boss import BossScraper
 from jobhunt.scrapers.liepin import LiepinScraper
@@ -58,9 +59,21 @@ def crawl(
 
 
 @main.command()
-def enrich() -> None:
+@click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
+@click.option("--limit", type=click.IntRange(1), default=None, help="Maximum uncommented jobs to enrich.")
+def enrich(database_path: Path | None, limit: int | None) -> None:
     """Generate one-line AI comments for uncommented jobs."""
-    console.print("enrich command is not implemented yet.")
+    settings = load_settings()
+    store = JobStore(database_path or settings.database_path)
+    try:
+        commenter = OpenAICommenter(settings=settings, profile_text=load_profile(settings))
+    except MissingLLMConfig as exc:
+        console.print(f"enrich skipped: {exc}")
+        return
+    result = enrich_uncommented(store=store, commenter=commenter, limit=limit)
+    console.print(
+        f"enrich completed processed={result.processed} commented={result.commented} skipped={result.skipped}"
+    )
 
 
 @main.command()
