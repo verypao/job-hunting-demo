@@ -10,3 +10,7 @@ htmlcov/
 data/*.sqlite
 data/*.sqlite-*
 *.egg-info/
+outputs/
+starred_jobs.md
+.claude/
+.codex/
