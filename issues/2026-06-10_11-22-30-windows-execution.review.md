@@ -1,0 +1,17 @@
+## REVIEW-01
+- Source doc: docs/Windows执行细节.md
+- Review agent: fallback independent-context
+- Scope checked: Windows environment check, local venv setup, dependency install, doctor, unittest, one-page smoke run, non-Boss crawl attempts, optional Boss/LLM/Feishu checks, starred export, scheduler script, final reporting evidence.
+- Evidence checked: commits dfb5033, 4e4f6a1, 91b44e9, b1fca31, fa25688, 0eb77f4, 837ceea; CSV state and notes; .gitignore; scripts/run-jobhunt.ps1; command outputs recorded during execution.
+- Claim/evidence alignment: matched
+- Limited validation honestly reported: yes
+- Result: vision_met
+- Gaps: none requiring follow-up issues; blocked runtime behavior is caused by unavailable PyPI dependency installation after two escalated approval timeouts, missing Chrome installation, absent Boss login, and absent LLM/Feishu credentials. These are recorded as validation_limited with manual retest commands.
+- Follow-up issues added: none
+- Assumptions:
+  - Current project root is D:\doc\New project\job-hunting, not D:\projects\job-hunting.
+  - It is acceptable to use Codex bundled Python as a fallback because system python and py are unavailable.
+- Decision debt:
+  - Full runtime verification remains pending until PyPI access allows dependencies to install.
+  - Boss, LLM, and Feishu cannot be called passed without user-provided login/credentials.
+- Human-required blockers: none for current audited execution; future live validation requires network approval, Chrome/Boss login, and optional LLM/Feishu credentials.
