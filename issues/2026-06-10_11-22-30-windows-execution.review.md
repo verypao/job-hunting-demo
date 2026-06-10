@@ -15,3 +15,20 @@
   - Full runtime verification remains pending until PyPI access allows dependencies to install.
   - Boss, LLM, and Feishu cannot be called passed without user-provided login/credentials.
 - Human-required blockers: none for current audited execution; future live validation requires network approval, Chrome/Boss login, and optional LLM/Feishu credentials.
+
+## FOLLOW-UP 2026-06-10
+- Scope checked: dependency installation, doctor, unittest, narrow one-page run, Boss one-page crawl, starred export location.
+- Evidence checked: project `.venv` package imports, `python -m jobhunt doctor`, `python -m unittest discover -s tests`, `python -m jobhunt run --keyword AI --city 上海 --pages 1 --skip-sync`, `python -m jobhunt crawl --site boss --keyword AI --city 上海 --pages 1`, `python -m jobhunt export-starred --output starred_jobs.md`.
+- Claim/evidence alignment: matched
+- Limited validation honestly reported: yes
+- Result: runtime gaps partially closed
+- Closed gaps:
+  - Dependencies installed into the project-local `.venv`.
+  - Doctor now reports `openai: ok` and `DrissionPage: ok`.
+  - Unit tests now report `Ran 43 tests ... OK`.
+  - Narrow one-page run completed with `ok=3 failed=0`.
+  - Boss one-page crawl completed with `fetched=0 stored=0 errors=0`.
+  - Starred export produced local `starred_jobs.md` in the project root.
+- Remaining skipped by user request:
+  - LLM enrich.
+  - Feishu sync.

@@ -45,6 +45,7 @@ class CrawlPipelineTests(unittest.TestCase):
         tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(tempdir.cleanup)
         store = JobStore(Path(tempdir.name) / "jobs.sqlite")
+        self.addCleanup(store.close)
         console = _FakeConsole()
 
         boss_job = RawJob(
