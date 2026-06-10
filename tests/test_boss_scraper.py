@@ -75,6 +75,41 @@ class BossScraperTests(unittest.TestCase):
         self.assertEqual(jobs[0].payload["brand_name"], "Example AI")
         self.assertEqual(jobs[0].payload["city_name"], "上海")
 
+    def test_boss_search_url_uses_city_code_for_known_main_site_cities(self) -> None:
+        from jobhunt.scrapers.boss import _boss_search_url
+
+        url = _boss_search_url("部署工程师", "深圳", 1)
+
+        self.assertIn("query=%E9%83%A8%E7%BD%B2%E5%B7%A5%E7%A8%8B%E5%B8%88", url)
+        self.assertIn("city=101280600", url)
+        self.assertNotIn("city=%E6%B7%B1%E5%9C%B3", url)
+
+    def test_parse_boss_real_search_card_markup_to_raw_job(self) -> None:
+        from jobhunt.scrapers.boss import parse_boss_html
+
+        html = """
+        <ul class="job-list-box">
+          <li class="job-card-box">
+            <a class="job-card-left" href="/job_detail/abc.html">
+              <span class="job-name">大模型推理部署工程师</span>
+            </a>
+            <span class="job-salary">30-60K</span>
+            <span class="boss-name">腾讯</span>
+            <span class="company-location"> 上海·浦东新区 </span>
+            <div class="job-info">CUDA TensorRT vLLM</div>
+          </li>
+        </ul>
+        """
+
+        jobs = parse_boss_html(html)
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].payload["job_name"], "大模型推理部署工程师")
+        self.assertEqual(jobs[0].payload["brand_name"], "腾讯")
+        self.assertEqual(jobs[0].payload["city_name"], "上海·浦东新区")
+        self.assertEqual(jobs[0].payload["salary_desc"], "30-60K")
+        self.assertEqual(jobs[0].payload["detail_url"], "https://www.zhipin.com/job_detail/abc.html")
+
     def test_all_failed_channels_return_empty_list_without_raising(self) -> None:
         from jobhunt.scrapers.boss import BossScraper
 
@@ -111,6 +146,8 @@ class BossScraperTests(unittest.TestCase):
 
         fake_module = types.SimpleNamespace(ChromiumOptions=FakeChromiumOptions, ChromiumPage=FakeChromiumPage)
 
+        sleeps: list[float] = []
+
         with patch.dict(sys.modules, {"DrissionPage": fake_module}):
             with patch.dict(
                 "os.environ",
@@ -119,13 +156,14 @@ class BossScraperTests(unittest.TestCase):
                     "JOBHUNT_BOSS_USER_DATA_PATH": "/tmp/boss-profile",
                 },
             ):
-                html = BossScraper(channels=[])._browser_attach("AI", "上海", 1)
+                html = BossScraper(channels=[], sleep_fn=sleeps.append)._browser_attach("AI", "上海", 1)
 
         options = FakeChromiumPage.created_options[0]
         self.assertEqual(html, FIXTURE)
         self.assertIsNotNone(options)
         self.assertEqual(options.local_port, 9222)
         self.assertEqual(options.user_data_path, "/tmp/boss-profile")
+        self.assertEqual(sleeps, [5.0])
 
 
 if __name__ == "__main__":

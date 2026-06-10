@@ -139,6 +139,91 @@ class CrawlPipelineTests(unittest.TestCase):
         self.assertIn("stored=1", result.output)
         self.assertEqual(len(JobStore(db_path).list_all()), 1)
 
+    def test_search_cli_prints_crawled_job_details(self) -> None:
+        import jobhunt.cli as cli
+
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        db_path = Path(tempdir.name) / "jobs.sqlite"
+        original_factories = cli.SITE_FACTORIES
+        raw_job = RawJob(
+            source="boss",
+            payload={
+                "job_name": "推理加速部署工程师",
+                "brand_name": "加速科技",
+                "city_name": "深圳",
+                "salary_desc": "30k-50k",
+                "detail_url": "https://www.zhipin.com/job_detail/demo.html",
+            },
+        )
+        cli.SITE_FACTORIES = {"boss": lambda: _FakeScraper([raw_job])}
+        try:
+            result = CliRunner().invoke(
+                cli.main,
+                [
+                    "search",
+                    "--site",
+                    "boss",
+                    "--keyword",
+                    "推理加速",
+                    "--city",
+                    "深圳",
+                    "--pages",
+                    "1",
+                    "--database-path",
+                    str(db_path),
+                ],
+            )
+        finally:
+            cli.SITE_FACTORIES = original_factories
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("推理加速部署工程师", result.output)
+        self.assertIn("加速科技", result.output)
+        self.assertIn("深圳", result.output)
+        self.assertIn("30k-50k", result.output)
+        self.assertIn("https://www.zhipin.com/job_detail/demo.html", result.output)
+
+    def test_search_cli_matches_space_separated_keyword_terms(self) -> None:
+        import jobhunt.cli as cli
+
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        db_path = Path(tempdir.name) / "jobs.sqlite"
+        original_factories = cli.SITE_FACTORIES
+        raw_job = RawJob(
+            source="boss",
+            payload={
+                "job_name": "模型部署工程师",
+                "brand_name": "加速科技",
+                "city_name": "上海",
+                "salary_desc": "30k-50k",
+            },
+        )
+        cli.SITE_FACTORIES = {"boss": lambda: _FakeScraper([raw_job])}
+        try:
+            result = CliRunner().invoke(
+                cli.main,
+                [
+                    "search",
+                    "--site",
+                    "boss",
+                    "--keyword",
+                    "推理加速 部署工程师",
+                    "--city",
+                    "上海",
+                    "--pages",
+                    "1",
+                    "--database-path",
+                    str(db_path),
+                ],
+            )
+        finally:
+            cli.SITE_FACTORIES = original_factories
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("模型部署工程师", result.output)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,9 +6,10 @@ import time
 from collections.abc import Callable, Sequence
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 
 import requests
+from bs4 import BeautifulSoup
 
 from jobhunt.scrapers.base import BaseScraper, RawJob
 
@@ -26,11 +27,13 @@ class BossScraper(BaseScraper):
         channels: Sequence[tuple[str, Channel]] | None = None,
         max_pages: int = 3,
         delay_range: tuple[float, float] = (3.0, 8.0),
+        render_wait_seconds: float = 5.0,
         random_fn: RandomFn = random.uniform,
         sleep_fn: SleepFn = time.sleep,
     ) -> None:
         self.max_pages = max(1, max_pages)
         self.delay_range = delay_range
+        self.render_wait_seconds = render_wait_seconds
         self.random_fn = random_fn
         self.sleep_fn = sleep_fn
         self.last_errors: dict[str, str] = {}
@@ -71,6 +74,7 @@ class BossScraper(BaseScraper):
 
         browser_page = ChromiumPage(_chromium_options_from_env(ChromiumOptions))
         browser_page.get(_boss_search_url(keyword, city, page))
+        self.sleep_fn(self.render_wait_seconds)
         return str(browser_page.html)
 
     def _browser_incognito(self, keyword: str, city: str, page: int) -> str:
@@ -99,7 +103,10 @@ class BossScraper(BaseScraper):
 def parse_boss_html(html: str) -> list[RawJob]:
     parser = _BossCardParser()
     parser.feed(html)
-    return [RawJob(source="boss", payload=payload) for payload in parser.cards]
+    jobs = [RawJob(source="boss", payload=payload) for payload in parser.cards]
+    if jobs:
+        return jobs
+    return _parse_boss_search_cards(html)
 
 
 def _request_boss(keyword: str, city: str, page: int, cookie: str) -> str:
@@ -118,8 +125,51 @@ def _request_boss(keyword: str, city: str, page: int, cookie: str) -> str:
 
 
 def _boss_search_url(keyword: str, city: str, page: int) -> str:
-    query = urlencode({"query": keyword, "city": city, "page": page})
+    query = urlencode({"query": keyword, "city": _boss_city_code(city), "page": page})
     return f"https://www.zhipin.com/web/geek/job?{query}"
+
+
+def _boss_city_code(city: str) -> str:
+    city_text = city.strip()
+    return {
+        "北京": "101010100",
+        "上海": "101020100",
+        "广州": "101280100",
+        "深圳": "101280600",
+        "杭州": "101210100",
+        "福州": "101230100",
+        "厦门": "101230200",
+    }.get(city_text, city_text)
+
+
+def _parse_boss_search_cards(html: str) -> list[RawJob]:
+    soup = BeautifulSoup(html, "html.parser")
+    jobs: list[RawJob] = []
+    for card in soup.select(".job-card-wrapper, .job-card-box, li[class*='job-card']"):
+        payload = _boss_search_card_payload(card)
+        if payload.get("job_name") or payload.get("brand_name"):
+            jobs.append(RawJob(source="boss", payload=payload))
+    return jobs
+
+
+def _boss_search_card_payload(card: Any) -> dict[str, str]:
+    link = card.select_one("a[href*='/job_detail/']")
+    payload = {
+        "job_name": _select_text(card, ".job-name, [class*='job-name'], [class*='job-title']"),
+        "brand_name": _select_text(card, ".company-name, [class*='company-name'], .boss-name"),
+        "city_name": _select_text(card, ".job-area, [class*='job-area'], .company-location"),
+        "salary_desc": _select_text(card, ".job-salary, .salary, [class*='salary']"),
+        "job_desc": _select_text(card, ".job-info, [class*='job-info'], .tag-list"),
+        "detail_url": "",
+    }
+    if link is not None:
+        payload["detail_url"] = urljoin("https://www.zhipin.com", link.get("href", ""))
+    return payload
+
+
+def _select_text(card: Any, selector: str) -> str:
+    node = card.select_one(selector)
+    return node.get_text(" ", strip=True) if node is not None else ""
 
 
 def _chromium_options_from_env(options_factory: Callable[[], Any]) -> Any:

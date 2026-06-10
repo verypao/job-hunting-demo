@@ -62,6 +62,46 @@ def crawl(
 
 
 @main.command()
+@click.option("--site", "sites", multiple=True, type=click.Choice(tuple(SITE_FACTORIES)))
+@click.option("--keyword", "keywords", multiple=True, help="Search keyword; defaults to config values.")
+@click.option("--city", "cities", multiple=True, help="Search city; defaults to config values.")
+@click.option("--pages", type=click.IntRange(1, 10), default=None, help="Pages per site.")
+@click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
+@click.option("--limit", type=click.IntRange(1), default=20, help="Maximum jobs to print.")
+def search(
+    sites: tuple[str, ...],
+    keywords: tuple[str, ...],
+    cities: tuple[str, ...],
+    pages: int | None,
+    database_path: Path | None,
+    limit: int,
+) -> None:
+    """Fetch jobs and print matching local job details."""
+    settings = load_settings()
+    selected_sites = sites or tuple(SITE_FACTORIES)
+    selected_keywords = keywords or tuple(settings.search_keywords)
+    selected_cities = cities or tuple(settings.cities)
+    store = JobStore(database_path or settings.database_path)
+    result = crawl_jobs(
+        scrapers={site: SITE_FACTORIES[site]() for site in selected_sites},
+        store=store,
+        keywords=selected_keywords,
+        cities=selected_cities,
+        pages=pages or settings.pages_per_site,
+        console=console,
+    )
+    console.print(f"crawl completed fetched={result.fetched} stored={result.stored} errors={len(result.errors or {})}")
+    jobs = _matching_jobs(store, selected_keywords, selected_cities, selected_sites)[:limit]
+    if not jobs:
+        console.print("no matching jobs found")
+        return
+    for index, job in enumerate(jobs, start=1):
+        console.print(
+            f"{index}. [{job.source}] {job.title} | {job.company} | {job.city} | {job.salary} | {job.url}"
+        )
+
+
+@main.command()
 @click.option("--database-path", type=click.Path(path_type=Path), default=None, help="SQLite database path.")
 @click.option("--limit", type=click.IntRange(1), default=None, help="Maximum uncommented jobs to enrich.")
 def enrich(database_path: Path | None, limit: int | None) -> None:
@@ -117,6 +157,39 @@ def doctor() -> None:
     """Report runtime dependency availability for live smoke checks."""
     for name, available in dependency_report().items():
         console.print(f"{name}: {'ok' if available else 'missing'}")
+
+
+def _matching_jobs(
+    store: JobStore,
+    keywords: tuple[str, ...],
+    cities: tuple[str, ...],
+    sites: tuple[str, ...],
+) -> list:
+    def matches_keyword(job: object) -> bool:
+        text = " ".join(
+            str(getattr(job, field, ""))
+            for field in ("title", "company", "city", "salary", "jd", "url")
+        )
+        terms = [
+            term
+            for keyword in keywords
+            for term in (keyword, *keyword.split())
+            if term
+        ]
+        return not terms or any(term in text for term in terms)
+
+    def matches_city(job: object) -> bool:
+        city_text = str(getattr(job, "city", ""))
+        return not cities or any(city in city_text for city in cities)
+
+    def matches_site(job: object) -> bool:
+        return not sites or str(getattr(job, "source", "")) in sites
+
+    return [
+        job
+        for job in reversed(store.list_all())
+        if matches_site(job) and matches_city(job) and matches_keyword(job)
+    ]
 
 
 @main.command()
